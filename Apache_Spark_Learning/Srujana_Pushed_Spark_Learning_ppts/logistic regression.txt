@@ -1,0 +1,120 @@
+# Step 1: Import necessary libraries
+from pyspark.sql import SparkSession
+from pyspark.ml.feature import VectorAssembler, StringIndexer
+from pyspark.ml.classification import LogisticRegression
+from pyspark.ml.evaluation import MulticlassClassificationEvaluator
+
+# Step 2: Initialize SparkSession
+spark = SparkSession.builder.appName("LogisticRegression_Iris").getOrCreate()
+
+# Step 3: Load the Iris dataset
+data = spark.read.csv(
+    "C:/Users/hp Win 10/Desktop/LPU DOCS/Cluster Computing/docs/iris.csv", header=True,inferSchema=True
+)
+
+# Display first 5 records
+data.show(5) 
+
+# Step 4: Prepare the data
+
+# Convert categorical 'species' column into numerical 'label'
+indexer = StringIndexer(
+    inputCol="species",
+    outputCol="label"
+)
+
+data_indexed = indexer.fit(data).transform(data)
+
+# Assemble feature columns into a single vector
+feature_columns = [
+    "sepal_length",
+    "sepal_width",
+    "petal_length",
+    "petal_width"
+]
+
+assembler = VectorAssembler(
+    inputCols=feature_columns,
+    outputCol="features"
+)
+
+data_assembled = assembler.transform(data_indexed)
+
+# Select only features and label
+data_final = data_assembled.select(
+    "features",
+    "label"
+)
+
+# Display prepared data
+data_final.show(5)
+
+# Step 5: Split data into training and testing sets
+train_data, test_data = data_final.randomSplit(
+    [0.7, 0.3],
+    seed=42
+)
+
+print("Training data count:", train_data.count())
+print("Testing data count:", test_data.count())
+
+# Step 6: Create Logistic Regression model
+lr = LogisticRegression(
+    featuresCol="features",
+    labelCol="label",
+    maxIter=100
+)
+
+# Step 7: Train the Logistic Regression model
+model = lr.fit(train_data)
+
+# Step 8: Make predictions on test data
+predictions = model.transform(test_data)
+
+# Display predictions
+predictions.select(
+    "features",
+    "label",
+    "prediction",
+    "probability"
+).show(10, truncate=False)
+
+# Step 9: Evaluate the model
+
+evaluator = MulticlassClassificationEvaluator(
+    labelCol="label",
+    predictionCol="prediction",
+    metricName="accuracy"
+)
+
+accuracy = evaluator.evaluate(predictions)
+
+print(f"Accuracy of the Logistic Regression model: {accuracy:.2f}")
+
+# Step 10: Calculate additional evaluation metrics
+
+precision = MulticlassClassificationEvaluator(
+    labelCol="label",
+    predictionCol="prediction",
+    metricName="weightedPrecision"
+).evaluate(predictions)
+
+recall = MulticlassClassificationEvaluator(
+    labelCol="label",
+    predictionCol="prediction",
+    metricName="weightedRecall"
+).evaluate(predictions)
+
+f1 = MulticlassClassificationEvaluator(
+    labelCol="label",
+    predictionCol="prediction",
+    metricName="f1"
+).evaluate(predictions)
+
+print(f"Accuracy  : {accuracy:.2f}")
+print(f"Precision : {precision:.2f}")
+print(f"Recall    : {recall:.2f}")
+print(f"F1 Score  : {f1:.2f}")
+
+# Step 11: Stop SparkSession
+spark.stop()
